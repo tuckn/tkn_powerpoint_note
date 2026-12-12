@@ -9,9 +9,11 @@
 
 1. 組み込みの既定値。
 2. ユーザー共通の設定 `~/.tkn/powerpoint_note/config.yaml`。`config init` で作成します。
-3. コマンドを実行したフォルダの `.tkn/config.yaml`。
+3. コマンドを実行したフォルダの `.tkn/powerpoint_note/config.yaml`。
 4. `--config` で指定したファイル。
 5. 個別の CLI オプション（`--profile`、`--max-slides`、`--include-hidden` など）。
+
+前の場所の `./.tkn/config.yaml` は読みません。ホームフォルダで実行すると、作業フォルダの設定はユーザー設定と同じファイルになるため、ユーザー設定として1回だけ読みます。
 
 `generation` や `genai_profiles` のような項目の集まりは、ファイルをまたいで項目単位で上書きします。
 一方、`sources` は、後のファイルに書くと全体を置き換えます。

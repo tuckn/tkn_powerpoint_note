@@ -324,7 +324,11 @@ def resolve(
     origins = dict.fromkeys(_paths(defaults), "built-in")
     loaded = []
     global_path = (home / ".tkn" / APPLICATION_ID / "config.yaml") if home else user_config()
-    candidates = [global_path, cwd / ".tkn/config.yaml"]
+    candidates = [global_path]
+    project_path = cwd / ".tkn" / APPLICATION_ID / "config.yaml"
+    # In the home folder both paths name the same file: read it once, as the user config.
+    if project_path.resolve() != global_path.resolve():
+        candidates.append(project_path)
     if explicit is not None:
         explicit = explicit.expanduser().resolve()
         if not explicit.is_file():

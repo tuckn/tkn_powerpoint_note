@@ -50,7 +50,9 @@ def test_layers_merge_by_field_and_report_where_values_came_from(tmp_path):
         home / ".tkn/powerpoint_note/config.yaml",
         {"generation": {"limits": {"max_slides": 20, "image_width": 1200}}},
     )
-    local = write(cwd / ".tkn/config.yaml", {"generation": {"limits": {"max_slides": 30}}})
+    local = write(
+        cwd / ".tkn/powerpoint_note/config.yaml", {"generation": {"limits": {"max_slides": 30}}}
+    )
     explicit = write(tmp_path / "explicit.yaml", {"extraction": {"include_hidden": True}})
     config, details = resolve(
         explicit, {"generation": {"limits": {"max_input_chars": 5}}}, home=home, cwd=cwd
@@ -175,3 +177,15 @@ def test_config_init_writes_once_and_protects_edits(tmp_path):
     target.write_text(example() + "# mine\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="edited"):
         initialize(target, dry_run=False)
+
+
+def test_previous_working_folder_location_is_not_read(tmp_path):
+    write(tmp_path / ".tkn/config.yaml", {"another_application": True})
+    _, details = resolve(home=tmp_path / "home", cwd=tmp_path)
+    assert details["loaded_sources"] == []
+
+
+def test_home_folder_reads_the_user_config_once(tmp_path):
+    user = write(tmp_path / ".tkn/powerpoint_note/config.yaml", {})
+    _, details = resolve(home=tmp_path, cwd=tmp_path)
+    assert [item["path"] for item in details["loaded_sources"]] == [str(user.resolve())]
