@@ -136,7 +136,7 @@ uv tool install .
 tkn-powerpoint-note --version
 ```
 
-バージョン番号が表示されれば、インストールは完了です。
+コマンド名とバージョン番号（`tkn-powerpoint-note 0.8.0` の形）が表示されれば、インストールは完了です。
 コマンドとオプションの一覧は `tkn-powerpoint-note --help`、各コマンドの詳細は `tkn-powerpoint-note export --help` のように確認できます。
 
 ### 2.3. AI 接続を準備する（`--context` を使う場合）

@@ -103,7 +103,7 @@ def make_parser() -> argparse.ArgumentParser:
         "explanations of slide images. Presentations are never modified.",
         allow_abbrev=False,
     )
-    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     common(parser)
     subs = parser.add_subparsers(dest="command", required=True)
 

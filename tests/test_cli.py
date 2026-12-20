@@ -36,7 +36,7 @@ def test_help_version_and_export_end_to_end(tmp_path):
     for command in ("export", "pull", "status", "presentation", "config"):
         assert command in help_result.stdout
     version = run_cli("--version", cwd=tmp_path)
-    assert version.returncode == 0 and version.stdout.strip() == __version__
+    assert version.returncode == 0 and version.stdout.strip() == f"tkn-powerpoint-note {__version__}"
     deck = make_deck(tmp_path / "deck.pptx", SLIDES)
     built = run_cli("export", deck, cwd=tmp_path)
     assert built.returncode == 0, built.stderr
