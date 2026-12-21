@@ -276,15 +276,15 @@ def main(argv: list[str] | None = None) -> int:
     args: argparse.Namespace | None = None
 
     def fail(status: str, message: str, code: int, exc: BaseException | None = None) -> int:
-        emit(
-            {
-                "status": status,
-                "command": command_name(args),
-                "message": message,
-                **error_targets(args, exc),
-            },
-            json_output=json_output,
-        )
+        result = {
+            "status": status,
+            "command": command_name(args),
+            "message": message,
+            **error_targets(args, exc),
+        }
+        if isinstance(exc, ConfigError) and exc.config_errors:
+            result["config_errors"] = exc.config_errors
+        emit(result, json_output=json_output)
         return code
 
     try:

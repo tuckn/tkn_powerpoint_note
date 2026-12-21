@@ -38,6 +38,7 @@ tkn-powerpoint-note config list --generator my-codex-en --json
 | `loaded_sources` | 読み込んだ各ファイルの絶対パスと `schema_version` を、優先順位の低い順に並べます。 |
 | `winning_sources` | 各設定値の決定元です。ファイルの絶対パス、`built-in`、`CLI` のいずれかです。 |
 | `effective_schema_version` | 内部で使用する設定の形式の版です。 |
+| `supported_schema_versions` | 読み込める `schema_version` の範囲（`>=4.0.0,<4.1.0`）です。範囲の外の設定はエラーになります（[CLI 出力契約](cli-output.md) の `config_errors`）。 |
 | `selected_generator` / `selected_prompt_profile` / `selected_genai_profile` | 選ばれた generator と、その generator が選ぶ文章の profile・接続先です。`--source` を付けると、その source の設定で選びます。 |
 | `prompt_profile_source` | 文章の profile を読み込んだ場所です。 |
 
@@ -203,6 +204,6 @@ generation:
 ## 設定ファイルの版
 
 `schema_version` は設定ファイルの形式の版で、現在は `"4.0.0"` です。
-省略した場合も `"4.0.0"` として扱います。
+省略した場合も `"4.0.0"` として扱います。`"4.0.x"` の新しいPatchも読み込みます。
 ほかの版と、このページにないキーはエラーになります。
 以前の版の設定ファイルは読み替えないため、`config init` で作り直してください。

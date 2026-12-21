@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 import yaml
 
+from powerpoint_note import cli
 from powerpoint_note.config import example, initialize, resolve
 from powerpoint_note.models import ConfigError
 
@@ -189,3 +191,71 @@ def test_home_folder_reads_the_user_config_once(tmp_path):
     user = write(tmp_path / ".tkn/powerpoint_note/config.yaml", {})
     _, details = resolve(home=tmp_path, cwd=tmp_path)
     assert [item["path"] for item in details["loaded_sources"]] == [str(user.resolve())]
+
+
+@pytest.mark.parametrize(
+    ("text", "version", "reason"),
+    [
+        ('schema_version: "4.1.0"', "4.1.0", {"code": "schema_version_unsupported"}),
+        ('schema_version: "3.0.0"', "3.0.0", {"code": "schema_version_unsupported"}),
+        ("schema_version: 4.0", "4.0", {"code": "schema_version_invalid"}),
+        ('schema_version: "4.0"', "4.0", {"code": "schema_version_invalid"}),
+        ("schema_version: [4, 0]", None, {"code": "schema_version_invalid"}),
+        ('schema_version: "\\uD800"', None, {"code": "schema_version_invalid"}),
+        (f"schema_version: 0x{'f' * 4000}", None, {"code": "schema_version_invalid"}),
+        ("new: 1", None, {"code": "unknown_key", "key": "new"}),
+        ("extraction: {new: 1}", None, {"code": "unknown_key", "key": "extraction.new"}),
+        (
+            "generation: {generators: {a: {new: 1}}}",
+            None,
+            {"code": "unknown_key", "key": "generation.generators.a.new"},
+        ),
+        (
+            "generation: {generators: {a: {overrides: {new: 1}}}}",
+            None,
+            {"code": "unknown_key", "key": "generation.generators.a.overrides.new"},
+        ),
+        (
+            "generation: {overrides: {new: 1}}",
+            None,
+            {"code": "unknown_key", "key": "generation.overrides.new"},
+        ),
+        (
+            "genai_profiles: {a: {new: 1}}",
+            None,
+            {"code": "unknown_key", "key": "genai_profiles.a.new"},
+        ),
+        (
+            "genai_profiles: {a: {cli: {new: 1}}}",
+            None,
+            {"code": "unknown_key", "key": "genai_profiles.a.cli.new"},
+        ),
+        ("extraction: {off_slide: keep}", None, None),
+        ("- a", None, None),
+    ],
+)
+def test_config_errors_name_the_file_and_the_reason(
+    tmp_path, monkeypatch, capsys, text, version, reason
+):
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "config.yaml"
+    path.write_text(text + "\n", encoding="utf-8")
+    assert cli.main(["config", "list", "--config", str(path), "--json"]) == 3
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "config-error" and payload["message"]
+    where = {
+        "path": str(path.resolve()),
+        "schema_version": version,
+        "supported_schema_versions": ">=4.0.0,<4.1.0",
+    }
+    assert payload.get("config_errors") == ([{**reason, **where}] if reason else None)
+
+
+def test_newer_patch_is_read_and_the_supported_range_is_shown(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text('schema_version: "4.0.7"\n', encoding="utf-8")
+    details = resolve(path, home=tmp_path / "home", cwd=tmp_path)[1]
+    assert details["loaded_sources"][0]["schema_version"] == "4.0.7"
+    assert details["supported_schema_versions"] == ">=4.0.0,<4.1.0"

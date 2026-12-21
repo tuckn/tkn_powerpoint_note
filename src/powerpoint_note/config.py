@@ -18,6 +18,8 @@ from .models import ConfigError
 
 APPLICATION_ID = "powerpoint_note"
 SCHEMA_VERSION = "4.0.0"
+# The schema versions read here, written like a Skill's requires-cli-* range.
+SUPPORTED_SCHEMA_VERSIONS = ">=4.0.0,<4.1.0"
 GENERATOR_DEFAULTS: dict[str, Any] = {
     "genai_profile": "codex-default",
     "prompt_profile": "default-ja",
@@ -68,6 +70,17 @@ def bridge() -> Any:
         ) from exc
 
 
+def _written_version(value: Any) -> str | None:
+    """The schema_version to report: a short printable value, or None for anything else."""
+    if isinstance(value, float) or (isinstance(value, int) and abs(value) < 10**9):
+        value = str(value)
+    return value if isinstance(value, str) and len(value) <= 100 and value.isprintable() else None
+
+
+def _unknown_key(key: str) -> list[dict[str, str]]:
+    return [{"code": "unknown_key", "key": key}]
+
+
 def _name(value: Any, label: str) -> None:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value):
         raise ConfigError(
@@ -89,7 +102,10 @@ def _validate_genai_profiles(values: Any, label: str) -> None:
             raise ConfigError(f"{location}: expected a mapping")
         for key, value in spec.items():
             if key not in fields:
-                raise ConfigError(f"{location}: unknown key {key}")
+                raise ConfigError(
+                    f"{location}: unknown key {key}",
+                    reasons=_unknown_key(f"genai_profiles.{identifier}.{key}"),
+                )
             try:
                 TypeAdapter(fields[key].rebuild_annotation()).validate_python(value, strict=True)
             except ValidationError as exc:
@@ -98,7 +114,19 @@ def _validate_genai_profiles(values: Any, label: str) -> None:
                 # so report the field only.
                 errors = exc.errors(include_input=False, include_url=False)
                 if any(error["type"] != "missing" for error in errors):
-                    raise ConfigError(f"{location}: invalid value for {key}") from None
+                    raise ConfigError(
+                        f"{location}: invalid value for {key}",
+                        reasons=[
+                            reason
+                            for error in errors
+                            if error["type"] == "extra_forbidden"
+                            for reason in _unknown_key(
+                                ".".join(
+                                    map(str, ("genai_profiles", identifier, key, *error["loc"]))
+                                )
+                            )
+                        ],
+                    ) from None
             if (
                 key in {"model", "reasoning_effort"}
                 and isinstance(value, str)
@@ -137,9 +165,9 @@ def connection(
         ) from None
 
 
-def _validate_overrides(values: Any, label: str) -> None:
+def _validate_overrides(values: Any, name: str, label: str) -> None:
     if not isinstance(values, dict):
-        raise ConfigError(f"{label}: expected a mapping")
+        raise ConfigError(f"{label}: {name}: expected a mapping")
     for key, value in values.items():
         valid = False
         if key in {"model", "reasoning_effort"}:
@@ -154,10 +182,12 @@ def _validate_overrides(values: Any, label: str) -> None:
             valid = type(value) is bool
         else:
             raise ConfigError(
-                f"{label}: unknown key {key}; define other connection settings in genai_profiles"
+                f"{label}: {name}: unknown key {key}; "
+                "define other connection settings in genai_profiles",
+                reasons=_unknown_key(f"{name}.{key}"),
             )
         if not valid:
-            raise ConfigError(f"{label}: invalid value for {key}")
+            raise ConfigError(f"{label}: {name}: invalid value for {key}")
 
 
 def _validate_value(value: Any, expected: Any, name: str, label: str) -> None:
@@ -182,7 +212,9 @@ def _validate_mapping(
         raise ConfigError(f"{label}: {name} must be a mapping")
     for key in values:
         if key not in expected:
-            raise ConfigError(f"{label}: unknown key {name}.{key}")
+            raise ConfigError(
+                f"{label}: unknown key {name}.{key}", reasons=_unknown_key(f"{name}.{key}")
+            )
     return values
 
 
@@ -217,7 +249,7 @@ def _validate_generation(values: dict[str, Any], label: str, defaults: dict[str,
     for key, value in values.items():
         name = f"generation.{key}"
         if key not in defaults:
-            raise ConfigError(f"{label}: unknown key {name}")
+            raise ConfigError(f"{label}: unknown key {name}", reasons=_unknown_key(name))
         if key == "default_generator":
             if value is not None:
                 _name(value, f"{label}: {name}")
@@ -231,13 +263,16 @@ def _validate_generation(values: dict[str, Any], label: str, defaults: dict[str,
                     raise ConfigError(f"{location}: expected a mapping")
                 for field, setting in spec.items():
                     if field not in GENERATOR_DEFAULTS:
-                        raise ConfigError(f"{location}: unknown key {field}")
+                        raise ConfigError(
+                            f"{location}: unknown key {field}",
+                            reasons=_unknown_key(f"{name}.{identifier}.{field}"),
+                        )
                     if field == "overrides":
-                        _validate_overrides(setting, f"{location}.overrides")
+                        _validate_overrides(setting, f"{name}.{identifier}.overrides", label)
                     else:
                         _validate_value(setting, GENERATOR_DEFAULTS[field], field, location)
         elif key == "overrides":
-            _validate_overrides(value, f"{label}: {name}")
+            _validate_overrides(value, name, label)
         elif key == "limits":
             for field, setting in _validate_mapping(value, defaults[key], name, label).items():
                 _validate_value(setting, defaults[key][field], f"{name}.{field}", label)
@@ -249,10 +284,17 @@ def _validate(raw: Any, label: str, defaults: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ConfigError(f"{label}: expected a YAML mapping")
     version = raw.get("schema_version", SCHEMA_VERSION)
-    if version != SCHEMA_VERSION:
+    number = r"(?:0|[1-9][0-9]*)"
+    valid = isinstance(version, str) and re.fullmatch(rf"{number}\.{number}\.{number}", version)
+    # A newer patch does not change the structure.
+    if not valid or version.rpartition(".")[0] != SCHEMA_VERSION.rpartition(".")[0]:
+        # Show other values by type only: a list with YAML aliases can expand to a huge text.
+        shown = repr(version) if _written_version(version) else type(version).__name__
         raise ConfigError(
-            f"{label}: unsupported schema_version {version!r}; this version reads only "
-            f'"{SCHEMA_VERSION}". Rewrite the file from `config init` (see CHANGELOG).'
+            f"{label}: unsupported schema_version {shown}; this version reads "
+            f'{SUPPORTED_SCHEMA_VERSIONS}, written as "{SCHEMA_VERSION}". '
+            "Rewrite the file from `config init` (see CHANGELOG).",
+            reasons=[{"code": "schema_version_unsupported" if valid else "schema_version_invalid"}],
         )
     for group, values in raw.items():
         if group == "schema_version":
@@ -269,7 +311,7 @@ def _validate(raw: Any, label: str, defaults: dict[str, Any]) -> dict[str, Any]:
             for key, value in _validate_mapping(values, defaults[group], group, label).items():
                 _validate_value(value, defaults[group][key], f"{group}.{key}", label)
         else:
-            raise ConfigError(f"{label}: unknown key {group}")
+            raise ConfigError(f"{label}: unknown key {group}", reasons=_unknown_key(str(group)))
     return raw
 
 
@@ -342,7 +384,20 @@ def resolve(
             raw = yaml.safe_load(path.read_text("utf-8-sig"))
         except (OSError, yaml.YAMLError) as exc:
             raise ConfigError(f"Cannot read config: {path} ({type(exc).__name__})") from exc
-        data = _validate(raw, str(path), defaults)
+        try:
+            data = _validate(raw, str(path), defaults)
+        except ConfigError as exc:
+            version = raw.get("schema_version") if isinstance(raw, dict) else None
+            exc.config_errors = [
+                {
+                    **reason,
+                    "path": str(path.absolute()),
+                    "schema_version": _written_version(version),
+                    "supported_schema_versions": SUPPORTED_SCHEMA_VERSIONS,
+                }
+                for reason in exc.reasons
+            ]
+            raise
         if "genai_profiles" in data:
             custom_connections = True
             _resolve_genai_paths(data, path.parent)
@@ -403,6 +458,7 @@ def resolve(
         "loaded_sources": loaded,
         "winning_sources": origins,
         "effective_schema_version": SCHEMA_VERSION,
+        "supported_schema_versions": SUPPORTED_SCHEMA_VERSIONS,
     }
 
 

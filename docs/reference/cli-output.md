@@ -26,6 +26,7 @@
 | `config init` | `status`（`created` / `unchanged`）、`command`、`dryRun`、`configPath` |
 | `config list` | `status`、`command`、`config`、`loaded_sources`、`winning_sources` など（[設定リファレンス](configuration.md)） |
 | エラー | `status`、`command`、`message` と、分かる範囲の `configPath`、`inputPath`、`outputPath`、`presentationPath`、`sourceId`、`targetPath` |
+| 設定の版・項目の誤り | 設定ファイルの `schema_version` の誤りか、知らない項目で止まったときは、エラーの項目に `config_errors` を加えます。各要素は `code`、`path`（設定ファイル）、`schema_version`（書かれていた版。ない・値を読めないときは `null`）、`supported_schema_versions`（読める版の範囲）です。`code` は `schema_version_unsupported`（範囲の外）、`schema_version_invalid`（形の誤り）、`unknown_key`（知らない項目。`key` に `generation.limits.new_item` の形で項目名）のどれかです。型や値の誤りでは出力しません。 |
 
 全体の `status` は、失敗した対象が1つでもあれば `error`、なければ `success` です。
 `files` は処理した PowerPoint の数、`changed` は作成・更新したノートの数、`errors` は失敗した対象の数です。

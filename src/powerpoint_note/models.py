@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -12,6 +13,13 @@ class NoteError(Exception):
 
 class ConfigError(NoteError):
     """A configuration or target-selection error (exit code 3)."""
+
+    def __init__(self, message: str, *, reasons: Iterable[dict[str, str]] = ()) -> None:
+        super().__init__(message)
+        # Why a file's schema_version or keys were refused: `code`, and `key` for an unknown key.
+        self.reasons = tuple(reasons)
+        # The same reasons with the file they were found in, for the CLI's result.
+        self.config_errors: list[dict[str, Any]] = []
 
 
 @dataclass
