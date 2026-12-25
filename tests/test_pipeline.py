@@ -65,6 +65,24 @@ def test_dry_run_and_status_write_nothing(source):
     assert tree(source["notes"]) == before
 
 
+def test_an_older_property_order_alone_never_rewrites_a_note(source):
+    make_deck(source["decks"] / "deck.pptx", SLIDES)
+    one(source)
+    note = note_of(source)
+    text = note.read_text("utf-8")
+    older = text.replace("tags: []\n", "").replace("created:", "tags: []\ncreated:", 1)
+    assert older != text
+    note.write_text(older, encoding="utf-8", newline="")
+    assert one(source, dry_run=True)["status"] == "unchanged"
+    assert one(source)["status"] == "unchanged"
+    assert note.read_text("utf-8") == older
+    make_deck(source["decks"] / "deck.pptx", [*SLIDES, (259, "Four", "new body")])
+    assert one(source)["status"] == "updated"
+    keys = list(read_frontmatter(note.read_text("utf-8"))[0])
+    assert keys[:6] == ["type", "schemaVersion", "title", "description", "tags", "cover"]
+    assert keys[-3:] == ["created", "updated", "noteId"]
+
+
 def test_text_outside_markers_and_unknown_properties_survive(source):
     make_deck(source["decks"] / "deck.pptx", SLIDES)
     one(source)

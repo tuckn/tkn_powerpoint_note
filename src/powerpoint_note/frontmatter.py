@@ -15,8 +15,8 @@ PROXY_SCHEMA = "5.0.0"
 EXPORT_TYPE = "PowerPointExport"
 EXPORT_SCHEMA = "1.0"
 JST = timezone(timedelta(hours=9))
-HEAD = ("type", "schemaVersion", "title", "description", "cover")
-TAIL = ("tags", "created", "updated", "noteId")
+HEAD = ("type", "schemaVersion", "title", "description", "tags", "cover")
+TAIL = ("created", "updated", "noteId")
 DOCUMENT = ("subject", "author", "keywords", "categories", "comments")
 CONTEXT = (
     "contextStatus",
@@ -51,6 +51,7 @@ EXPORT_ORDER = (
     *CONTEXT,
 )
 KNOWN = {*HEAD, *TAIL, *(key for _, keys in GROUPS for key in keys)}
+TIMESTAMPS = ("sourceCreated", "sourceModified", "contextGeneratedAt", "created", "updated")
 # Always double-quoted, whatever the value looks like.
 QUOTED = {
     "schemaVersion",
@@ -66,6 +67,10 @@ QUOTED = {
     "contextSourceFingerprint",
     "sourceSnapshotSha256",
 }
+
+
+# Plain text for PyYAML, but a boolean or a number for other YAML readers.
+MISREAD = re.compile(r"[yYnN]|[-+]?(?:\.\d+|\d+(?:\.\d*)?)[eE][-+]?\d+|0o[0-7]+")
 
 
 class NoteLoader(yaml.SafeLoader):
@@ -114,12 +119,52 @@ def _needs_quotes(value: str) -> bool:
         or value.startswith("[[")
         or bool(re.match(r"^\d{4}-\d{2}-\d{2}(?:$|[T ])", value))
         or bool(re.fullmatch(r"\d+\.\d+(?:\.\d+)?(?:[-+].*)?", value))
-        or bool(re.fullmatch(r"[yYnN]|\d+[eE]\d+|0o[0-7]+", value))
-        or any(
-            pattern.match(value)
-            for _, pattern in yaml.SafeLoader.yaml_implicit_resolvers.get(value[0], [])
-        )
+        or _misread(value)
     )
+
+
+def _misread(value: str) -> bool:
+    """Whether some YAML reader takes the plain text as something other than a string."""
+    return bool(MISREAD.fullmatch(value)) or any(
+        pattern.match(value)
+        for _, pattern in yaml.SafeLoader.yaml_implicit_resolvers.get(value[:1], [])
+    )
+
+
+class Unquoted(str):
+    """A plain string that needs quotes: other YAML readers take it as another type."""
+
+    __hash__ = str.__hash__
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Unquoted) and str(self) == str(other)
+
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+
+class LayoutLoader(NoteLoader):
+    """Tell strings that lack needed quotes from the same quoted strings."""
+
+
+def _layout_string(loader: LayoutLoader, node: yaml.ScalarNode) -> str:
+    value = str(loader.construct_scalar(node))
+    return Unquoted(value) if not node.style and _misread(value) else value
+
+
+LayoutLoader.add_constructor("tag:yaml.org,2002:str", _layout_string)
+
+
+def layout_values(text: str) -> Any:
+    """Frontmatter values of a note, for telling a changed value from a changed layout."""
+    # A document marker ends the YAML, so the body never reaches the parser.
+    values = yaml.load(text.split("\n---", 1)[0], Loader=LayoutLoader)
+    if isinstance(values, dict):
+        # Readers of these fields accept timestamps with and without quotes.
+        for key in TIMESTAMPS:
+            if isinstance(values.get(key), str):
+                values[key] = str(values[key])
+    return values
 
 
 def _quoted(dumper: NoteDumper, value: Quoted) -> yaml.ScalarNode:

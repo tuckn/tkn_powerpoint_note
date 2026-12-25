@@ -9,7 +9,7 @@ from urllib.parse import quote
 import yaml
 
 from .context_profiles import ContextProfile
-from .frontmatter import PROXY_TYPE, NoteLoader, dump, dump_export
+from .frontmatter import PROXY_TYPE, NoteLoader, dump, dump_export, layout_values
 from .io import digest
 from .models import Deck, NoteError, Shape, Slide
 
@@ -299,6 +299,20 @@ def read_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     if not isinstance(metadata, dict):
         raise NoteError("Invalid note Frontmatter; existing note preserved")
     return metadata, text[match.end() :]
+
+
+def same_note(left: str, right: str) -> bool:
+    """Whether two notes differ at most in how their Frontmatter is written.
+
+    Property order, optional quotes and section comments are layout: a new layout alone
+    must not rewrite a note or move its `updated`. Any value or body difference counts,
+    and so do missing quotes that change the type for some readers (`"1e3"`, or a date
+    outside the timestamp fields).
+    """
+    return left == right or (
+        read_frontmatter(left)[1] == read_frontmatter(right)[1]
+        and layout_values(left) == layout_values(right)
+    )
 
 
 def split_note(text: str) -> tuple[dict[str, Any], str, str, str]:

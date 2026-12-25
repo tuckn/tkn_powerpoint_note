@@ -18,6 +18,7 @@ from powerpoint_note.markdown import (
     item,
     meaningful_alt,
     plain,
+    same_note,
     split_note,
 )
 from powerpoint_note.models import ConfigError, Deck, NoteError, Shape, Slide
@@ -155,15 +156,15 @@ def metadata(**extra):
 def test_frontmatter_order_groups_and_quoting():
     text = dump(metadata(custom="keep", contextSourceFingerprint="0123abcd"))
     lines = text.splitlines()
-    assert lines[:5] == [
+    assert lines[:6] == [
         "type: PowerPoint",
         'schemaVersion: "5.0.0"',
         'title: "2026-10-11"',
         'description: ""',
+        "tags: []",
         'cover: ""',
     ]
-    assert lines[-4:] == [
-        "tags: []",
+    assert lines[-3:] == [
         'created: "2026-06-21T05:44:56+09:00"',
         'updated: "2026-06-21T05:44:56+09:00"',
         "noteId: id",
@@ -175,12 +176,32 @@ def test_frontmatter_order_groups_and_quoting():
     assert (
         lines.index("# --- Additional properties ---")
         < lines.index("custom: keep")
-        < lines.index("tags: []")
+        < lines.index('created: "2026-06-21T05:44:56+09:00"')
     )
     loaded = yaml.load(text, Loader=NoteLoader)
     assert loaded == metadata(custom="keep", contextSourceFingerprint="0123abcd")
     with pytest.raises(NoteError):
         dump({"type": "PowerPoint"})
+
+
+def test_same_note_ignores_layout_but_not_values_body_or_needed_quotes():
+    def note(text, body="Body\n"):
+        return "---\n" + text + "---\n\n" + body
+
+    text = dump(metadata(subject="1e3", custom="keep"))
+    moved = text.replace("tags: []\n", "").replace("created:", "tags: []\ncreated:")
+    unquoted = moved.replace('created: "2026-06-21T05:44:56+09:00"', "created: 2026-06-21T05:44:56+09:00")
+    assert text != moved != unquoted
+    assert same_note(note(text), note(moved)) and same_note(note(text), note(unquoted))
+    assert not same_note(note(text), note(moved.replace("custom: keep", "custom: other")))
+    assert not same_note(note(text), note(moved, "Other body\n"))
+    assert same_note(note(text), note(moved.replace('"5.0.0"', "5.0.0")))
+    assert not same_note(note(text), note(moved.replace('"1e3"', "1e3")))
+    for value in ("1e-3", "1e+3", "1.5e3", "-2E5"):
+        quoted = dump(metadata(subject=value))
+        assert f'subject: "{value}"' in quoted
+        assert not same_note(note(quoted), note(quoted.replace(f'"{value}"', value)))
+    assert not same_note(note(text), note(moved.replace('title: "2026-10-11"', "title: 2026-10-11")))
 
 
 def test_export_frontmatter_and_source_properties():

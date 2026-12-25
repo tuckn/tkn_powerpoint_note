@@ -32,6 +32,7 @@ from .markdown import (
     image_link,
     read_frontmatter,
     render_body,
+    same_note,
     split_note,
 )
 from .models import ConfigError, Deck, NoteError, Slide
@@ -490,7 +491,7 @@ def process(
             metadata["noteId"] = metadata.get("noteId") or str(uuid.uuid4())
             metadata["updated"] = old_meta.get("updated") or stamp
             text = compose(metadata, before, body, after)
-            if existing == text:
+            if existing is not None and same_note(existing, text):
                 status = "unchanged"
             else:
                 metadata["updated"] = stamp

@@ -24,6 +24,7 @@
 | `title` | PowerPoint の文書プロパティのタイトル。空の場合は、拡張子を除いたファイル名 | `pull` のたびに PowerPoint の値で更新 |
 | `subject`、`author`、`keywords`、`categories`、`comments` | PowerPoint の文書プロパティ（件名、作成者、キーワード、分類、コメント） | `pull` のたびに PowerPoint の値で更新 |
 | `description` | ノート全体の概要 | 利用者 |
+| `tags` | ノートのタグ。空の場合は `[]` | 利用者 |
 | `cover` | カード表示用の画像へのリンク。ツールは作成しません | 利用者 |
 | `sourceId` | `<source の ID>:<入力フォルダからの相対パス>` | `pull` |
 | `sourceRoot` | source の ID | `pull` |
@@ -31,7 +32,6 @@
 | `sourceFullPath` | 元の PowerPoint の絶対パス | `pull` |
 | `sourceCreated` / `sourceModified` | PowerPoint の作成日時・更新日時 | `pull` |
 | `contextStatus` | AI の説明の状態（`not-generated`・`current`・`partial`・`stale`） | `pull` |
-| `tags` | ノートのタグ。空の場合は `[]` | 利用者 |
 | `created` / `updated` | ノートの作成日時・更新日時。`updated` は、ノートの内容が変わったときだけ更新 | ノート更新時 |
 | `noteId` | ノートの識別子（UUID）。作成後は変わりません | 作成時のみ |
 
@@ -51,16 +51,17 @@ AI の説明がある場合は、次の項目も書きます。
 該当するスライドがない場合は `""` です。
 内容のハッシュ値は、文書プロパティと ZIP の格納方法を除いて計算するため、プロパティだけの変更では変わりません。
 
-先頭は `type → schemaVersion → title → description → cover`、末尾は `tags → created → updated → noteId` に固定します。
+先頭は `type → schemaVersion → title → description → tags → cover`、末尾は `created → updated → noteId` に固定します。
 中央は、文書情報、元ファイルの識別・所在、元ファイルの日時、AI 生成情報の順で、コメント行（`# --- ... ---`）と空行で区切ります。
 利用者が追加した項目は、値を変えずに、末尾の共通項目の前に置きます。
+項目の順番・なくても同じ値として読める引用符・区切りのコメントだけが今の形と違うノートは、変わっていないとみなし、書き直しません。値か本文が変わって書き直すときに、今の形になります。
 階層構造は追加しません。
 終端の `---` と本文の間には空行を入れます。
 
 日時は `"2026-06-21T05:44:56+09:00"` のように、ダブルクォート付き・日本時間・秒単位に統一します。
 時刻のない日付だけの値は維持します。
 タイムゾーンのない日時と不正な日時はエラーにし、推測で補完しません。
-`type` 以外の先頭4項目・日時・ハッシュ値は、値によらずダブルクォートで囲みます。
+`schemaVersion`・`title`・`description`・`cover`・日時・ハッシュ値は、値によらずダブルクォートで囲みます。
 `sourceFullPath` はシングルクォートで囲みます。
 その他の文字列は引用符なしで書き、`yes`・`1.0`・`2026-10-11` のように、YAML で真偽値・数値・日付として読まれる値と、`[[...]]` のリンクだけをダブルクォートで囲みます。
 空文字列は `""`、空配列は `[]` です。
