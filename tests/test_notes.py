@@ -197,6 +197,10 @@ def test_same_note_ignores_layout_but_not_values_body_or_needed_quotes():
     assert not same_note(note(text), note(moved, "Other body\n"))
     assert same_note(note(text), note(moved.replace('"5.0.0"', "5.0.0")))
     assert not same_note(note(text), note(moved.replace('"1e3"', "1e3")))
+    # A value that contains itself falls back to comparing the text, without an error.
+    cyclic = note("type: PowerPoint\ncustom: &loop [*loop]\n")
+    assert same_note(cyclic, cyclic)
+    assert not same_note(cyclic, cyclic.replace("*loop]", "*loop ]"))
     for value in ("1e-3", "1e+3", "1.5e3", "-2E5"):
         quoted = dump(metadata(subject=value))
         assert f'subject: "{value}"' in quoted

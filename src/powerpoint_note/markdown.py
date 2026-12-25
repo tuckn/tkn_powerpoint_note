@@ -309,10 +309,15 @@ def same_note(left: str, right: str) -> bool:
     and so do missing quotes that change the type for some readers (`"1e3"`, or a date
     outside the timestamp fields).
     """
-    return left == right or (
-        read_frontmatter(left)[1] == read_frontmatter(right)[1]
-        and layout_values(left) == layout_values(right)
-    )
+    if left == right:
+        return True
+    if read_frontmatter(left)[1] != read_frontmatter(right)[1]:
+        return False
+    try:
+        return bool(layout_values(left) == layout_values(right))
+    except RecursionError:
+        # A value that contains itself (`&a [*a]`) cannot be compared: the texts differ.
+        return False
 
 
 def split_note(text: str) -> tuple[dict[str, Any], str, str, str]:
